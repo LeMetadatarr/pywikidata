@@ -28,7 +28,7 @@ pywikidata-harvest wikidata_entities --query films --limit 1000 --output out
 
 ## Resume
 
-Each query has its own checkpoint, `wikidata_entities.<query>_checkpoint.json`. A run that stopped goes on from the last saved page. A query that is complete fetches nothing, and a warning names its checkpoint. To harvest it again, delete that checkpoint. Rows that are in the file are not added again, so a new run does not update old rows.
+Each query has its own checkpoint, `wikidata_entities.<query>_checkpoint.json`. A run that stopped goes on from the last saved page. A query that is complete fetches nothing, and a warning names its checkpoint. To harvest it again, delete that checkpoint. Rows that are in the file are not added again, so a new run does not update old rows. When rows are missing from the file, the run raises `MissingDataError`. `--accept-gap` goes on.
 
 A checkpoint with the name `wikidata_entities_checkpoint.json` is not used, and a warning says so. Delete that file.
 
@@ -88,7 +88,7 @@ Most name fields have a second field with the Q-id, such as `director_qid`.
 python -m harvestkit.publish --name wikidata_entities --output out --license cc0-1.0 --source-name Wikidata --source-url https://www.wikidata.org --repo your-name/wikidata-entities
 ```
 
-The dataset is private unless you add `--public`. Without `--repo`, the target is in the `LeData` organization. The command pushes the data first and the dataset card after it. `--dry-run` checks the file and pushes nothing.
+The dataset is private unless you add `--public`. Without `--repo`, the target is in the `LeData` organization. The command pushes the dataset card first and the data after it. `--dry-run` checks the file and pushes nothing.
 
 ---
 [← Look up an entity](client.md) · [Home](index.md)
