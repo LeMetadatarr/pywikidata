@@ -1,5 +1,7 @@
 from typing import List, Optional, Tuple
 
+import requests
+
 from .version import __version__
 from .transport import make_session
 
@@ -27,12 +29,19 @@ PROP_MAP = {
 }
 
 
+class WikidataError(RuntimeError):
+    """A request to Wikidata failed, or the reply is not an answer to it."""
+
+
 class WikidataClient:
     """Client for the Wikidata action API (free, no key required).
 
     Uses ``wbsearchentities`` to find candidate Q-ids by title, then
     ``wbgetentities`` to read cross-reference claims — the same two-step
     flow metadatarr's resolver provider used.
+
+    Every method raises :class:`WikidataError` when a request fails. ``None``
+    or an empty list means that Wikidata has no match.
     """
 
     API = "https://www.wikidata.org/w/api.php"
@@ -43,12 +52,30 @@ class WikidataClient:
         self._session.headers["Accept"] = "application/json"
 
     def _get(self, **params) -> Optional[dict]:
+        """The reply of the API; None for a Q-id that does not exist."""
         try:
             r = self._session.get(self.API, params=params, timeout=20)
             r.raise_for_status()
-            return r.json()
-        except Exception:
-            return None
+            data = r.json()
+        except (requests.RequestException, ValueError) as exc:
+            raise WikidataError(f"Wikidata request failed: {exc}") from exc
+        if not isinstance(data, dict):
+            raise WikidataError("the Wikidata reply is not a JSON object")
+        error = data.get("error")
+        if error:
+            if error.get("code") == "no-such-entity":
+                return None
+            raise WikidataError(f"Wikidata error {error.get('code')}: {error.get('info')}")
+        return data
+
+    @staticmethod
+    def _part(data: dict, *path: str):
+        """``data[path[0]][path[1]]...``, which a right reply has."""
+        for key in path:
+            if not isinstance(data, dict) or key not in data:
+                raise WikidataError(f"the Wikidata reply has no {'.'.join(path)!r}")
+            data = data[key]
+        return data
 
     # ------------------------------------------------------------------
     # Search
@@ -64,16 +91,7 @@ class WikidataClient:
             format="json",
             limit=limit,
         )
-        if not data:
-            return []
-        hits = data.get("search") or []
-        out = []
-        for h in hits:
-            try:
-                out.append(WikidataSearchHit.model_validate(h))
-            except Exception:
-                continue
-        return out
+        return [WikidataSearchHit.model_validate(h) for h in self._part(data, "search")]
 
     # ------------------------------------------------------------------
     # Claims -> external ids
@@ -83,6 +101,9 @@ class WikidataClient:
         """Fetch *qid*'s entity, walk its cross-reference claims, return a
         :class:`WikidataExternalIds` carrying every mapped property that's set.
 
+        Returns None for a Q-id that does not exist. For a Q-id that was merged
+        into another, the result carries the Q-id of that other entity.
+
         Note: unlike metadatarr's provider, ISBN values are returned as-is
         (no ``normalize_isbn`` cross-fill) since that helper lives in
         metadatarr's sibling ``mediavocab`` package, which this standalone
@@ -91,11 +112,15 @@ class WikidataClient:
         if not qid:
             return None
         entity = self._get(action="wbgetentities", ids=qid, props="claims|labels", format="json")
-        if not entity:
+        if entity is None:
+            return None
+        # one id was asked, and a merged one can come back under its new id
+        found = next(iter(self._part(entity, "entities").values()), None)
+        if found is None or "missing" in found:
             return None
 
-        claims = (entity.get("entities", {}).get(qid, {}).get("claims") or {})
-        external = WikidataExternalIds(wikidata=qid)
+        claims = found.get("claims") or {}
+        external = WikidataExternalIds(wikidata=found.get("id", qid))
         for prop, field in PROP_MAP.items():
             stmts = claims.get(prop) or []
             if not stmts:
@@ -142,9 +167,7 @@ class WikidataClient:
             format="json",
             srlimit=1,
         )
-        if not data:
-            return None
-        hits = (data.get("query") or {}).get("search") or []
+        hits = self._part(data, "query", "search")
         if not hits:
             return None
         return hits[0].get("title")

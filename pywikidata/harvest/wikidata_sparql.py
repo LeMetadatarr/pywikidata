@@ -9,8 +9,9 @@ Each query is independently resumable and offset-paginated against WDQS'
 ``LIMIT``/``OFFSET``, but a short page ends *that query* (not the whole
 harvest) and moves on to the next one in the registry — a shape that doesn't
 fit the engine's single offset/skip walk, so :meth:`fetch` is overridden
-directly. The cursor is ``{"qidx": i, "offset": o}``, walking ``self.queries``
-(all of ``QUERIES``, or just one via ``--query``).
+directly. :meth:`run` harvests ``self.queries`` (all of ``QUERIES``, or one via
+``--query``) one at a time, each with its own checkpoint
+``wikidata_entities.<query>_checkpoint.json``.
 
 Run it::
 
@@ -22,11 +23,17 @@ Environment:
 """
 from __future__ import annotations
 
+import logging
 import os
 import time
+from pathlib import Path
 from typing import Any, Callable, Dict, List, NamedTuple, Optional
 
+import requests
+from harvestkit.checkpoint import default_output_dir
 from harvestkit.engine import PaginatedJSONSource, register, run_cli
+
+LOG = logging.getLogger(__name__)
 
 SPARQL_URL = "https://query.wikidata.org/sparql"
 CHUNK = int(os.environ.get("WD_CHUNK", "5000"))
@@ -1819,9 +1826,16 @@ QUERY_INDEX = {q.name: q for q in QUERIES}
 # Engine wiring
 # ---------------------------------------------------------------------------
 
+class QueryError(RuntimeError):
+    """The Query Service gave no whole answer to a query."""
+
+
 @register
 class WikidataEntitiesSource(PaginatedJSONSource):
+    """Each query has its own checkpoint; all write to one dataset."""
+
     name = "wikidata_entities"
+    dataset_name = "wikidata_entities"
     id_field = "wikidata_id"
     default_delay = 2.0
 
@@ -1854,12 +1868,38 @@ class WikidataEntitiesSource(PaginatedJSONSource):
         else:
             self.queries = QUERIES
 
+    def run(self, output_dir: Optional[Path] = None, *, limit: int = 0) -> int:
+        """Harvest each query from its own checkpoint.
+
+        A query that fails raises :class:`QueryError`; the next run goes on
+        from that query and offset.
+        """
+        output_dir = output_dir or default_output_dir()
+        old = output_dir / f"{type(self).name}_checkpoint.json"
+        if old.exists():
+            LOG.warning("%s is from an older version and is not used: every query "
+                        "starts again, and rows that are there are not added twice. "
+                        "Delete the file.", old)
+        queries, total = self.queries, 0
+        try:
+            for spec in queries:
+                self.queries = [spec]
+                self.name = f"{type(self).name}.{spec.name}"
+                total = super().run(output_dir, limit=limit)
+                if limit and total >= limit:
+                    break
+        finally:
+            self.queries = queries
+            self.__dict__.pop("name", None)
+        return total
+
     def initial_cursor(self) -> Dict[str, int]:
         return {"qidx": 0, "offset": 0}
 
     def _sparql(self, query: str) -> List[Dict[str, Any]]:
         headers = {"User-Agent": self.user_agent, "Accept": self.accept}
         self.throttle.wait()
+        failure = None
         for attempt in range(3):
             try:
                 resp = self.session().get(
@@ -1867,17 +1907,21 @@ class WikidataEntitiesSource(PaginatedJSONSource):
                     headers=headers, timeout=180,
                 )
                 if resp.status_code == 429:
-                    wait = int(resp.headers.get("Retry-After", 60))
-                    time.sleep(wait)
+                    failure = "HTTP 429"
+                    time.sleep(int(resp.headers.get("Retry-After", 60)))
                     continue
                 if resp.status_code == 503:
+                    failure = "HTTP 503"
                     time.sleep(30)
                     continue
                 resp.raise_for_status()
-                return resp.json().get("results", {}).get("bindings", [])
-            except Exception:
+                # On a timeout the service answers 200 and cuts the JSON with
+                # an error text: that does not parse.
+                return resp.json()["results"]["bindings"]
+            except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+                failure = exc
                 time.sleep(10)
-        return []
+        raise QueryError(f"the query failed 3 times: {failure}")
 
     def fetch(self, cursor: Dict[str, int]):
         qidx = int(cursor.get("qidx", 0))
