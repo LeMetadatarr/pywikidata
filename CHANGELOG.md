@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.3a2](https://github.com/LeMetadatarr/pywikidata/tree/0.1.3a2) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/pywikidata/compare/0.1.3a1...0.1.3a2)
+
+**Merged pull requests:**
+
+- docs: README, docs index, navigation and agent hints [\#10](https://github.com/LeMetadatarr/pywikidata/pull/10) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.3a1](https://github.com/LeMetadatarr/pywikidata/tree/0.1.3a1) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/pywikidata/compare/0.1.2a1...0.1.3a1)
