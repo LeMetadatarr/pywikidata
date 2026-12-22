@@ -1,80 +1,94 @@
-# Datasets produced by pywikidata
+# Harvest a dataset
+<!-- agent-hint
+covers: the harvest command, resume, errors, the row fields and publication
+source: pywikidata/harvest/__init__.py, pywikidata/harvest/wikidata_sparql.py
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: client.md
+-->
 
-This repo queries the Wikidata Query Service with about 90 typed SPARQL queries. It produces one JSONL dataset, `wikidata_entities`, where each row is a single Wikidata entity. Entity types include films, TV series, people, organizations, genres, musical instruments, games, podcasts, and Spotify-linked records.
+`pywikidata-harvest` runs more than 90 SPARQL queries on the Wikidata Query Service. All queries write to one file, `wikidata_entities.jsonl`, one JSON object for each entity.
 
-## Dataset format
-
-Rows are written as JSON objects, one per line. One row per Wikidata entity.
-
-All rows share the following fields:
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `wikidata_id` | string | Wikidata Q identifier, for example `Q83495`. |
-| `label_en` | string / null | English label. |
-| `description_en` | string / null | English description. |
-| `entity_type` | string | Query-specific type, for example `film` or `music_genre`. |
-
-Type-specific fields are populated only when the source query returns them. Examples include:
-
-| Field | Present for | Description |
-| --- | --- | --- |
-| `year` | films, albums, games, print works | Release or publication year. |
-| `start_year` / `end_year` | TV series, audio works, organizations | Start and end years. |
-| `country` / `country_qid` | works, people, organizations | Country name and QID. |
-| `language` | works | Language name. |
-| `genre` / `genre_qid` | works, people, organizations | Genre name and QID. |
-| `director` / `director_qid` | films | Director name and QID. |
-| `imdb_id` | films, TV series | IMDb identifier. |
-| `tmdb_id` | films | TMDB movie identifier. |
-| `thetvdb_id` | TV series | TheTVDB identifier. |
-| `mb_artist_id` / `mb_release_group_id` | music entities | MusicBrainz identifiers. |
-| `spotify_artist_id` / `spotify_album_id` / `spotify_track_id` / `spotify_show_id` | Spotify queries | Spotify identifiers. |
-| `birth_year` / `death_year` / `gender` / `nationality` | people | Biographical fields. |
-| `inception_year` / `dissolved_year` / `website` | organizations | Organizational fields. |
-| `parent_genre` / `parent_genre_qid` | genre taxonomies | Parent genre name and QID. |
-
-A full query list is available through the CLI with `--list-queries`.
-
-## How to generate
-
-Install the package with the optional HuggingFace publisher support:
+## Command
 
 ```bash
-pip install "pywikidata[hf]"
+pywikidata-harvest --list
+pywikidata-harvest wikidata_entities --list-queries
+pywikidata-harvest wikidata_entities --query films --limit 1000 --output out
 ```
 
-Run the full harvester:
+| Option | Effect |
+| :--- | :--- |
+| `--query NAME` | Runs one query. Without it, all queries run |
+| `--output DIR` | The folder of the data and the checkpoints. Default `~/.cache/metadatarr/scrapers` |
+| `--limit N` | Stops when the file has `N` rows or more. It stops after a whole page, so the file can have thousands of rows more |
+| `--delay S` | Seconds between requests. Default 2 |
 
-```bash
-pywikidata-harvest wikidata_entities --output ~/.cache/metadatarr/scrapers/
-```
+`--limit` counts all rows of the file, those of earlier runs too.
 
-Run a single query:
+## Resume
 
-```bash
-pywikidata-harvest wikidata_entities --query films --output ~/.cache/metadatarr/scrapers/
-```
+Each query has its own checkpoint, `wikidata_entities.<query>_checkpoint.json`. A run that stopped goes on from the last saved page. A query that is complete fetches nothing, and a warning names its checkpoint. To harvest it again, delete that checkpoint. Rows that are in the file are not added again, so a new run does not update old rows. When rows are missing from the file, the run raises `MissingDataError`. `--accept-gap` goes on.
 
-The harvest is resumable per query. Stopping and rerunning the command continues from the last checkpoint kept in the output directory.
+A checkpoint with the name `wikidata_entities_checkpoint.json` is not used, and a warning says so. Delete that file.
 
-You can also run the source directly in Python:
+## Errors
+
+A query is tried three times. After HTTP 429 the harvest waits for the time that the reply names, and after HTTP 503 it waits 30 seconds. A cut answer, which the service gives on its own time limit, counts as a failure. After three failures the run raises `QueryError`, a `RuntimeError`, and the later queries do not run. The next run goes on from the failed page.
+
+## Rows
+
+This example runs offline with a made-up answer. The same entity comes two times, with two genres.
 
 ```python
-from pywikidata.harvest.wikidata_sparql import WikidataEntitiesSource
+import json
+from pathlib import Path
 
-src = WikidataEntitiesSource()
-rows, cursor = src.fetch({"qidx": 0, "offset": 0})
+from pywikidata.harvest.wikidata_sparql import QUERY_INDEX, WikidataEntitiesSource
+
+item = {"value": "http://www.wikidata.org/entity/Q1000001"}
+label = {"value": "Sample Film"}
+answer = [{"item": item, "itemLabel": label, "genreLabel": {"value": genre}} for genre in ("drama", "comedy")]
+
+source = WikidataEntitiesSource()
+source.queries = [QUERY_INDEX["films"]]
+source._sparql = lambda query: answer
+print(source.run(Path("out")))
+
+for line in open("out/wikidata_entities.jsonl"):
+    row = json.loads(line)
+    print(row["wikidata_id"], row["entity_type"], row["label_en"], row["genre"])
 ```
 
-## Worth publishing on Hugging Face?
+```text
+1
+Q1000001 film Sample Film drama
+```
 
-Yes. Wikidata content is in the public domain under CC0. The dataset gives a broad, cross-domain knowledge graph with stable identifiers and links to external catalogs such as IMDb, TMDB, MusicBrainz, and Spotify. This is useful for knowledge-base construction and entity-linking research.
+The file has one row for each `wikidata_id`. So a row keeps one genre, one country and one director, and an entity that two queries find, such as a person who is a director and a screenwriter, has the `entity_type` of the first query only.
 
-## ML tasks served
+Every row has `wikidata_id`, `label_en`, `description_en` and `entity_type`. The other fields depend on the query, and a field can be `null`.
 
-- Knowledge graph completion and link prediction.
-- Cross-catalog entity linking through shared external IDs.
-- Multi-label classification across entity types and genres.
-- Question answering and retrieval over structured entities.
-- Dataset construction for named entity recognition and disambiguation.
+| Fields | Found in rows of |
+| :--- | :--- |
+| `birth_year`, `death_year`, `gender`, `nationality` | People |
+| `year`, `start_year`, `end_year`, `country`, `language`, `genre`, `director`, `duration_min` | Works |
+| `imdb_id`, `tmdb_id`, `thetvdb_id`, `isbn` | Films, series and books |
+| `mb_artist_id`, `mb_release_group_id`, `spotify_artist_id`, `spotify_album_id`, `spotify_track_id`, `spotify_show_id` | Music, podcasts and Spotify queries |
+| `inception_year`, `dissolved_year`, `website`, `city` | Organizations and places |
+| `parent_genre` | Genre lists |
+
+Most name fields have a second field with the Q-id, such as `director_qid`.
+
+## Publish
+
+`harvestkit` can push the file to Hugging Face. Install the extra `hf` and log in to Hugging Face first. The push needs a licence ID, and Wikidata is `cc0-1.0`.
+
+```bash
+python -m harvestkit.publish --name wikidata_entities --output out --license cc0-1.0 --source-name Wikidata --source-url https://www.wikidata.org --repo your-name/wikidata-entities
+```
+
+The dataset is private unless you add `--public`. Without `--repo`, the target is in the `LeData` organization. The command pushes the dataset card first and the data after it. `--dry-run` checks the file and pushes nothing.
+
+---
+[← Look up an entity](client.md) · [Home](index.md)
