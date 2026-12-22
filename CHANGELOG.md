@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2a1](https://github.com/LeMetadatarr/pywikidata/tree/0.1.2a1) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/pywikidata/compare/0.1.1a1...0.1.2a1)
+
+**Merged pull requests:**
+
+- fix\(ci\): keep PyPI publishing off and use the shared workflows [\#4](https://github.com/LeMetadatarr/pywikidata/pull/4) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.1a1](https://github.com/LeMetadatarr/pywikidata/tree/0.1.1a1) (2026-12-20)
 
 [Full Changelog](https://github.com/LeMetadatarr/pywikidata/compare/0.1.0a3...0.1.1a1)
