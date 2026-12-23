@@ -1871,6 +1871,24 @@ class WikidataEntitiesSource(PaginatedJSONSource):
         else:
             self.queries = QUERIES
 
+        # Before --refresh reads the checkpoints: harvestkit does that before run().
+        self._set_aside_old_checkpoint(Path(args.output))
+
+    def _set_aside_old_checkpoint(self, output_dir: Path) -> None:
+        """Rename the one checkpoint of an older version, which harvestkit
+        would count as a source that never ends."""
+        old = output_dir / f"{type(self).name}_checkpoint.json"
+        if not old.exists():
+            return
+        target, number = old.with_name(f"{old.name}.old"), 0
+        while target.exists():
+            number += 1
+            target = old.with_name(f"{old.name}.old.{number}")
+        old.rename(target)
+        LOG.warning("%s is from an older version and is not used: it is now %s. Every "
+                    "query has its own checkpoint, and rows that are there are not "
+                    "added twice.", old, target.name)
+
     def run(self, output_dir: Optional[Path] = None, *, limit: int = 0) -> int:
         """Harvest each query from its own checkpoint.
 
@@ -1878,11 +1896,7 @@ class WikidataEntitiesSource(PaginatedJSONSource):
         from that query and offset.
         """
         output_dir = output_dir or default_output_dir()
-        old = output_dir / f"{type(self).name}_checkpoint.json"
-        if old.exists():
-            LOG.warning("%s is from an older version and is not used: every query "
-                        "starts again, and rows that are there are not added twice. "
-                        "Delete the file.", old)
+        self._set_aside_old_checkpoint(output_dir)
         queries, total = self.queries, 0
         self._selected = queries
         self._refreshing = output_dir.name == f"{self.dataset_name}.refresh"
