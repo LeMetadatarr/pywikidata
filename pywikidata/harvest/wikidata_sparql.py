@@ -23,6 +23,7 @@ Environment:
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import time
@@ -30,7 +31,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, NamedTuple, Optional
 
 import requests
-from harvestkit.checkpoint import default_output_dir
+from harvestkit.checkpoint import default_output_dir, save_checkpoint
 from harvestkit.engine import PaginatedJSONSource, register, run_cli
 
 LOG = logging.getLogger(__name__)
@@ -1875,21 +1876,40 @@ class WikidataEntitiesSource(PaginatedJSONSource):
         output = getattr(args, "output", None)
         if output:
             self._set_aside_old_checkpoint(Path(output))
+            # 0.1.2a1 and older wrote one there under a refresh of harvestkit
+            self._set_aside_old_checkpoint(Path(output) / f"{self.dataset_name}.refresh")
 
-    def _set_aside_old_checkpoint(self, output_dir: Path) -> None:
+    def _set_aside_old_checkpoint(self, folder: Path) -> None:
         """Rename the one checkpoint of an older version, which harvestkit
-        would count as a source that never ends."""
-        old = output_dir / f"{type(self).name}_checkpoint.json"
+        would count as a source that never ends.
+
+        When its harvest stopped, each query without a checkpoint gets one that
+        is not complete, so that the dataset stays ``partial``.
+        """
+        old = folder / f"{type(self).name}_checkpoint.json"
         if not old.exists():
             return
-        target, number = old.with_name(f"{old.name}.old"), 0
-        while target.exists():
+        refresh = f"{self.dataset_name}.refresh"
+        main = folder.parent if folder.name == refresh else folder
+        if folder == main:
+            try:
+                finished = json.loads(old.read_text(encoding="utf-8")).get("cursor", 0) is None
+            except ValueError:
+                finished = False
+            for spec in [] if finished else QUERIES:
+                name = f"{type(self).name}.{spec.name}"
+                if not (folder / f"{name}_checkpoint.json").exists():
+                    save_checkpoint(name, {"dataset": self.dataset_name,
+                                           "cursor": self.initial_cursor()}, folder)
+        # a free name in both folders: a refresh moves its files over the main ones
+        target, number = f"{old.name}.old", 0
+        while (main / target).exists() or (main / refresh / target).exists():
             number += 1
-            target = old.with_name(f"{old.name}.old.{number}")
-        old.rename(target)
+            target = f"{old.name}.old.{number}"
+        old.rename(folder / target)
         LOG.warning("%s is from an older version and is not used: it is now %s. Every "
                     "query has its own checkpoint, and rows that are there are not "
-                    "added twice.", old, target.name)
+                    "added twice.", old, target)
 
     def run(self, output_dir: Optional[Path] = None, *, limit: int = 0) -> int:
         """Harvest each query from its own checkpoint.
