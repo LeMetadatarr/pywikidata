@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.4a1](https://github.com/LeMetadatarr/pywikidata/tree/0.1.4a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/pywikidata/compare/0.1.3a2...0.1.4a1)
+
+**Merged pull requests:**
+
+- fix: do not cache an API error reply [\#11](https://github.com/LeMetadatarr/pywikidata/pull/11) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.3a2](https://github.com/LeMetadatarr/pywikidata/tree/0.1.3a2) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/pywikidata/compare/0.1.3a1...0.1.3a2)
