@@ -1846,6 +1846,9 @@ class WikidataEntitiesSource(PaginatedJSONSource):
     def __init__(self, *, delay: Optional[float] = None) -> None:
         super().__init__(delay=delay)
         self.queries: List[QuerySpec] = QUERIES
+        # What run() was called for, while it runs each query by itself.
+        self._selected: Optional[List[QuerySpec]] = None
+        self._refreshing = False
 
     @classmethod
     def add_cli_arguments(cls, parser) -> None:
@@ -1881,6 +1884,8 @@ class WikidataEntitiesSource(PaginatedJSONSource):
                         "starts again, and rows that are there are not added twice. "
                         "Delete the file.", old)
         queries, total = self.queries, 0
+        self._selected = queries
+        self._refreshing = output_dir.name == f"{self.dataset_name}.refresh"
         try:
             for spec in queries:
                 self.queries = [spec]
@@ -1890,8 +1895,21 @@ class WikidataEntitiesSource(PaginatedJSONSource):
                     break
         finally:
             self.queries = queries
+            self._selected = None
             self.__dict__.pop("name", None)
         return total
+
+    def sources_of_dataset(self) -> List[str]:
+        """Every query, so that one that never ran shows as not started.
+
+        A refresh waits only for the queries that it runs, and for those that
+        the dataset has. harvestkit asks for them before :meth:`run`.
+        """
+        if self._selected is None:
+            specs = self.queries
+        else:
+            specs = self._selected if self._refreshing else QUERIES
+        return [f"{type(self).name}.{spec.name}" for spec in specs]
 
     def initial_cursor(self) -> Dict[str, int]:
         return {"qidx": 0, "offset": 0}

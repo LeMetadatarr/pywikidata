@@ -30,7 +30,13 @@ pywikidata-harvest wikidata_entities --query films --limit 1000 --output out
 
 Each query has its own checkpoint, `wikidata_entities.<query>_checkpoint.json`. A run that stopped goes on from the last saved page. A query that is complete fetches nothing, and a warning names its checkpoint. To harvest it again, delete that checkpoint. Rows that are in the file are not added again, so a new run does not update old rows. When rows are missing from the file, the run raises `MissingDataError`. `--accept-gap` goes on.
 
-A checkpoint with the name `wikidata_entities_checkpoint.json` is not used, and a warning says so. Delete that file.
+A checkpoint with the name `wikidata_entities_checkpoint.json` is not used, and a warning says so. Delete that file. While it is in the folder, the manifest counts it as one more source, and `--refresh` waits for it.
+
+## Complete or partial
+
+`wikidata_entities_manifest.json` says whether the dataset is `complete` or `partial`, and gives the state of each query. It is `complete` only when each query reached its end. A query that did not run is `not started`, so a harvest with `--query` leaves a new dataset `partial`. `publish` pushes a partial dataset with a warning, and `--require-complete` refuses it.
+
+`--refresh` collects again and replaces the dataset when the refresh is complete. With `--query`, it waits for that query and for the queries that the dataset has.
 
 ## Errors
 
