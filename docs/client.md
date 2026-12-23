@@ -81,7 +81,7 @@ So `None` and `[]` always mean that Wikidata has no match. `WikidataError` is a 
 
 The client waits at least 0.5 seconds between requests to `www.wikidata.org`. A request has a timeout of 20 seconds, and there is no option for it. `HTTPS_PROXY` sets a proxy. `WikidataClient(user_agent=...)` sets the `User-Agent`: give one that names your program.
 
-The cache is off by default. Set `PYWIKIDATA_HTTP_CACHE=1` to keep replies in `~/.cache/pywikidata/http`, or give a folder as the value. Set it before you make the client. An entry expires after 24 hours; `PYWIKIDATA_HTTP_CACHE_TTL` sets the seconds, and 0 keeps entries for ever. The cache also keeps an error reply such as `maxlag` ([issue 9](https://github.com/LeMetadatarr/pywikidata/issues/9)): delete the cache files to ask again.
+The cache is off by default. Set `PYWIKIDATA_HTTP_CACHE=1` to keep replies in `~/.cache/pywikidata/http`, or give a folder as the value. Set it before you make the client. An entry expires after 24 hours; `PYWIKIDATA_HTTP_CACHE_TTL` sets the seconds, and 0 keeps entries for ever.
 
 ---
 [Home](index.md) · [Next →](dataset.md)
