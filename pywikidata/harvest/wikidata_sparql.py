@@ -23,6 +23,7 @@ Environment:
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import time
@@ -30,7 +31,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, NamedTuple, Optional
 
 import requests
-from harvestkit.checkpoint import default_output_dir
+from harvestkit.checkpoint import default_output_dir, save_checkpoint
 from harvestkit.engine import PaginatedJSONSource, register, run_cli
 
 LOG = logging.getLogger(__name__)
@@ -1846,6 +1847,9 @@ class WikidataEntitiesSource(PaginatedJSONSource):
     def __init__(self, *, delay: Optional[float] = None) -> None:
         super().__init__(delay=delay)
         self.queries: List[QuerySpec] = QUERIES
+        # What run() was called for, while it runs each query by itself.
+        self._selected: Optional[List[QuerySpec]] = None
+        self._refreshing = False
 
     @classmethod
     def add_cli_arguments(cls, parser) -> None:
@@ -1868,6 +1872,48 @@ class WikidataEntitiesSource(PaginatedJSONSource):
         else:
             self.queries = QUERIES
 
+        # Before --refresh reads the checkpoints: harvestkit does that before run().
+        output = getattr(args, "output", None)
+        if output:
+            self._set_aside_old_checkpoint(Path(output))
+            # 0.1.2a1 and older wrote one there under a refresh of harvestkit
+            self._set_aside_old_checkpoint(Path(output) / f"{self.dataset_name}.refresh")
+
+    def _set_aside_old_checkpoint(self, folder: Path) -> None:
+        """Rename the one checkpoint of an older version, which harvestkit
+        would count as a source that never ends.
+
+        When its harvest stopped, each query without a checkpoint gets one that
+        is not complete, so that the dataset stays ``partial``.
+        """
+        old = folder / f"{type(self).name}_checkpoint.json"
+        if not old.exists():
+            return
+        refresh = f"{self.dataset_name}.refresh"
+        main = folder.parent if folder.name == refresh else folder
+        if folder == main:
+            try:
+                state = json.loads(old.read_text(encoding="utf-8"))
+            except ValueError:
+                state = None
+            finished = (isinstance(state, dict) and state.get("cursor", 0) is None
+                        and not {"lost", "failed"} & state.keys())
+            for spec in [] if finished else QUERIES:
+                name = f"{type(self).name}.{spec.name}"
+                if not (folder / f"{name}_checkpoint.json").exists():
+                    save_checkpoint(name, {"dataset": self.dataset_name,
+                                           "cursor": self.initial_cursor()}, folder)
+        # into the main folder: harvestkit can remove the refresh folder, and a
+        # refresh moves its files over the main ones
+        target, number = main / f"{old.name}.old", 0
+        while target.exists():
+            number += 1
+            target = main / f"{old.name}.old.{number}"
+        old.rename(target)
+        LOG.warning("%s is from an older version and is not used: it is now %s. Every "
+                    "query has its own checkpoint, and rows that are there are not "
+                    "added twice.", old, target)
+
     def run(self, output_dir: Optional[Path] = None, *, limit: int = 0) -> int:
         """Harvest each query from its own checkpoint.
 
@@ -1875,12 +1921,10 @@ class WikidataEntitiesSource(PaginatedJSONSource):
         from that query and offset.
         """
         output_dir = output_dir or default_output_dir()
-        old = output_dir / f"{type(self).name}_checkpoint.json"
-        if old.exists():
-            LOG.warning("%s is from an older version and is not used: every query "
-                        "starts again, and rows that are there are not added twice. "
-                        "Delete the file.", old)
+        self._set_aside_old_checkpoint(output_dir)
         queries, total = self.queries, 0
+        self._selected = queries
+        self._refreshing = output_dir.name == f"{self.dataset_name}.refresh"
         try:
             for spec in queries:
                 self.queries = [spec]
@@ -1890,8 +1934,21 @@ class WikidataEntitiesSource(PaginatedJSONSource):
                     break
         finally:
             self.queries = queries
+            self._selected = None
             self.__dict__.pop("name", None)
         return total
+
+    def sources_of_dataset(self) -> List[str]:
+        """Every query, so that one that never ran shows as not started.
+
+        A refresh waits only for the queries that it runs, and for those that
+        the dataset has. harvestkit asks for them before :meth:`run`.
+        """
+        if self._selected is None:
+            specs = self.queries
+        else:
+            specs = self._selected if self._refreshing else QUERIES
+        return [f"{type(self).name}.{spec.name}" for spec in specs]
 
     def initial_cursor(self) -> Dict[str, int]:
         return {"qidx": 0, "offset": 0}
