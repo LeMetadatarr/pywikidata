@@ -104,7 +104,8 @@ METADATARR = {"offset_films": 5000, "done_films": True, "total_fetched": 1}
 
 def one_checkpoint_folder(folder, checkpoint):
     """A harvest with one checkpoint for all queries."""
-    (folder / f"{DATASET}.jsonl").write_text('{"wikidata_id": "Q900"}\n')
+    (folder / f"{DATASET}.jsonl").write_text(
+        '{"wikidata_id": "Q1", "label_en": "old"}\n{"wikidata_id": "Q900"}\n')
     (folder / OLD).write_text(json.dumps(checkpoint))
 
 
@@ -114,7 +115,12 @@ def test_a_refresh_puts_the_one_old_checkpoint_aside(tmp_path, answers, caplog, 
     one_checkpoint_folder(tmp_path, checkpoint)
     harvest(tmp_path, "--refresh")
     assert states(tmp_path) == ("complete", dict.fromkeys(NAMES))
-    assert "Q900" not in (tmp_path / f"{DATASET}.jsonl").read_text()
+    rows = [json.loads(line) for line in
+            (tmp_path / f"{DATASET}.jsonl").read_text().splitlines()]
+    labels = {row["wikidata_id"]: row.get("label_en") for row in rows}
+    # collected again: replaced. Not collected again: harvestkit keeps it.
+    assert labels["Q1"] == "1" and "Q900" in labels
+    assert read_manifest(DATASET, tmp_path)["kept_rows"] == 1
     assert not (tmp_path / f"{DATASET}.refresh").exists()
     assert not (tmp_path / OLD).exists()
     assert json.loads((tmp_path / f"{OLD}.old").read_text()) == checkpoint

@@ -1872,7 +1872,9 @@ class WikidataEntitiesSource(PaginatedJSONSource):
             self.queries = QUERIES
 
         # Before --refresh reads the checkpoints: harvestkit does that before run().
-        self._set_aside_old_checkpoint(Path(args.output))
+        output = getattr(args, "output", None)
+        if output:
+            self._set_aside_old_checkpoint(Path(output))
 
     def _set_aside_old_checkpoint(self, output_dir: Path) -> None:
         """Rename the one checkpoint of an older version, which harvestkit
