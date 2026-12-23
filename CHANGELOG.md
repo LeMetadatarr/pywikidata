@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1a1](https://github.com/LeMetadatarr/pywikidata/tree/0.2.1a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/pywikidata/compare/0.2.0a1...0.2.1a1)
+
+**Merged pull requests:**
+
+- fix: require the harvestkit that keeps the old file [\#13](https://github.com/LeMetadatarr/pywikidata/pull/13) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.2.0a1](https://github.com/LeMetadatarr/pywikidata/tree/0.2.0a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/pywikidata/compare/0.1.4a1...0.2.0a1)
