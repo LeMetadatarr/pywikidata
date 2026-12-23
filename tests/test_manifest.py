@@ -5,6 +5,7 @@ import json
 
 import pytest
 from harvestkit import read_manifest
+from harvestkit.manifest import why_partial
 from harvestkit.engine import run_cli
 
 from pywikidata.harvest.wikidata_sparql import (
@@ -138,3 +139,42 @@ def test_a_run_puts_the_one_old_checkpoint_aside(tmp_path, answers, checkpoint):
     assert (tmp_path / f"{OLD}.old").read_text() == "kept"
     assert json.loads((tmp_path / f"{OLD}.old.1").read_text()) == checkpoint
     assert not (tmp_path / OLD).exists()
+
+
+@pytest.mark.parametrize("args, cut", [(["--refresh"], 3), (["--refresh", "--query", "films"], None)],
+                         ids=["cut-refresh", "refresh-of-one-query"])
+def test_a_stopped_old_harvest_stays_partial(tmp_path, answers, args, cut):
+    one_checkpoint_folder(tmp_path, STOPPED_OLD)
+    old = (tmp_path / f"{DATASET}.jsonl").read_bytes()
+    answers["cut"] = cut
+    if cut is None:
+        harvest(tmp_path, *args)
+    else:
+        with pytest.raises(QueryError):
+            harvest(tmp_path, *args)
+    assert (tmp_path / f"{DATASET}.jsonl").read_bytes() == old
+    assert why_partial(DATASET, tmp_path)
+    assert read_manifest(DATASET, tmp_path).get("state") != "complete"
+    answers["cut"] = None
+    harvest(tmp_path)
+    assert states(tmp_path) == ("complete", dict.fromkeys(NAMES))
+
+
+def test_a_finished_old_harvest_stays_complete_after_a_cut_refresh(tmp_path, answers):
+    one_checkpoint_folder(tmp_path, FINISHED_OLD)
+    answers["cut"] = 3
+    with pytest.raises(QueryError):
+        harvest(tmp_path, "--refresh")
+    assert why_partial(DATASET, tmp_path) == ""
+
+
+def test_an_old_checkpoint_of_the_refresh_folder_does_not_replace_the_first(tmp_path, answers):
+    one_checkpoint_folder(tmp_path, FINISHED_OLD)
+    folder = tmp_path / f"{DATASET}.refresh"
+    folder.mkdir()
+    (folder / OLD).write_text(json.dumps(STOPPED_OLD))
+    harvest(tmp_path, "--refresh")
+    assert not folder.exists()
+    assert states(tmp_path) == ("complete", dict.fromkeys(NAMES))
+    kept = [json.loads(p.read_text()) for p in sorted(tmp_path.glob(f"{OLD}.old*"))]
+    assert kept == [FINISHED_OLD, STOPPED_OLD]
