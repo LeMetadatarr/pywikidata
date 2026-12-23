@@ -40,6 +40,8 @@ When the harvest in the renamed file stopped, each query without a checkpoint ge
 
 `--refresh` collects again and replaces the dataset when the refresh is complete. With `--query`, it waits for that query and for the queries that the dataset has. After `--refresh --query NAME`, the manifest lists that query and the queries that have a checkpoint. When that is one query, it says `complete` until the next run, which lists all queries. This is so also after a finished harvest of an older version, whose one file is renamed.
 
+`--refresh` collects all again and replaces the dataset. When rows of the old file are not in the new one, the old file stays as `wikidata_entities.jsonl.kept-1`, or the next free number, with a warning. A row can be missing because the data changed while the query read it page by page.
+
 ## Errors
 
 A query is tried three times. After HTTP 429 the harvest waits for the time that the reply names, and after HTTP 503 it waits 30 seconds. A cut answer, which the service gives on its own time limit, counts as a failure. After three failures the run raises `QueryError`, a `RuntimeError`, and the later queries do not run. The next run goes on from the failed page.
