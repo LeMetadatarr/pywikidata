@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0a1](https://github.com/LeMetadatarr/pywikidata/tree/0.2.0a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/pywikidata/compare/0.1.4a1...0.2.0a1)
+
+**Merged pull requests:**
+
+- feat: the manifest names the queries that did not run [\#12](https://github.com/LeMetadatarr/pywikidata/pull/12) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.4a1](https://github.com/LeMetadatarr/pywikidata/tree/0.1.4a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/pywikidata/compare/0.1.3a2...0.1.4a1)
