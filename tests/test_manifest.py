@@ -92,3 +92,43 @@ def test_a_cut_refresh_of_all_queries_keeps_the_old_dataset(tmp_path, answers):
     answers["cut"] = None
     harvest(tmp_path, "--refresh")
     assert states(tmp_path) == ("complete", dict.fromkeys(NAMES))
+
+
+OLD = f"{DATASET}_checkpoint.json"
+STOPPED = {"qidx": 3, "offset": 5000}
+FINISHED_OLD = {"cursor": None, "total": 1}
+STOPPED_OLD = {"cursor": STOPPED, "total": 1}
+#: of the wikidata_sparql.py script of metadatarr up to 0.11.0a1
+METADATARR = {"offset_films": 5000, "done_films": True, "total_fetched": 1}
+
+
+def one_checkpoint_folder(folder, checkpoint):
+    """A harvest with one checkpoint for all queries."""
+    (folder / f"{DATASET}.jsonl").write_text('{"wikidata_id": "Q900"}\n')
+    (folder / OLD).write_text(json.dumps(checkpoint))
+
+
+@pytest.mark.parametrize("checkpoint", [FINISHED_OLD, STOPPED_OLD, METADATARR],
+                         ids=["finished", "stopped", "metadatarr"])
+def test_a_refresh_puts_the_one_old_checkpoint_aside(tmp_path, answers, caplog, checkpoint):
+    one_checkpoint_folder(tmp_path, checkpoint)
+    harvest(tmp_path, "--refresh")
+    assert states(tmp_path) == ("complete", dict.fromkeys(NAMES))
+    assert "Q900" not in (tmp_path / f"{DATASET}.jsonl").read_text()
+    assert not (tmp_path / f"{DATASET}.refresh").exists()
+    assert not (tmp_path / OLD).exists()
+    assert json.loads((tmp_path / f"{OLD}.old").read_text()) == checkpoint
+    assert sum(OLD in r.getMessage() for r in caplog.records) == 1
+
+
+@pytest.mark.parametrize("checkpoint", [FINISHED_OLD, STOPPED_OLD],
+                         ids=["finished", "stopped"])
+def test_a_run_puts_the_one_old_checkpoint_aside(tmp_path, answers, checkpoint):
+    one_checkpoint_folder(tmp_path, checkpoint)
+    (tmp_path / f"{OLD}.old").write_text("kept")
+    WikidataEntitiesSource(delay=0).run(tmp_path)
+    assert states(tmp_path) == ("complete", dict.fromkeys(NAMES))
+    assert "Q900" in (tmp_path / f"{DATASET}.jsonl").read_text()
+    assert (tmp_path / f"{OLD}.old").read_text() == "kept"
+    assert json.loads((tmp_path / f"{OLD}.old.1").read_text()) == checkpoint
+    assert not (tmp_path / OLD).exists()
