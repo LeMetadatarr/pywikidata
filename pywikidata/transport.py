@@ -207,6 +207,15 @@ def _cache_from_env() -> Optional[DiskCache]:
 _GLOBAL_LIMITER = HostRateLimiter(per_host=BUILTIN_RATE_LIMITS)
 
 
+def _holds_error(response: requests.Response) -> bool:
+    """Whether a reply is an API error with status 200, such as ``maxlag``."""
+    try:
+        data = response.json()
+    except ValueError:
+        return False
+    return isinstance(data, dict) and "error" in data
+
+
 class CachingRateLimitedAdapter(requests.adapters.HTTPAdapter):
     """HTTPAdapter that applies :meth:`HostRateLimiter.wait` before each send
     and serves/writes the disk cache for GET/HEAD ``200`` responses."""
@@ -230,7 +239,7 @@ class CachingRateLimitedAdapter(requests.adapters.HTTPAdapter):
             return hit
         LOG.debug("http_cache MISS %s", request.url)
         response = super().send(request, **kwargs)
-        if response.status_code == 200:
+        if response.status_code == 200 and not _holds_error(response):
             self._cache.store(request.method, request.url, request.body, response)
         return response
 
