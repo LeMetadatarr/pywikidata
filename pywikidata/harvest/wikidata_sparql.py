@@ -1893,9 +1893,11 @@ class WikidataEntitiesSource(PaginatedJSONSource):
         main = folder.parent if folder.name == refresh else folder
         if folder == main:
             try:
-                finished = json.loads(old.read_text(encoding="utf-8")).get("cursor", 0) is None
+                state = json.loads(old.read_text(encoding="utf-8"))
             except ValueError:
-                finished = False
+                state = None
+            finished = (isinstance(state, dict) and state.get("cursor", 0) is None
+                        and not {"lost", "failed"} & state.keys())
             for spec in [] if finished else QUERIES:
                 name = f"{type(self).name}.{spec.name}"
                 if not (folder / f"{name}_checkpoint.json").exists():
