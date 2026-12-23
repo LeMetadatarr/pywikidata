@@ -28,7 +28,7 @@ pywikidata-harvest wikidata_entities --query films --limit 1000 --output out
 
 ## Resume
 
-Each query has its own checkpoint, `wikidata_entities.<query>_checkpoint.json`. A run that stopped goes on from the last saved page. A query that is complete fetches nothing, and a warning names its checkpoint. To harvest it again, delete that checkpoint. Rows that are in the file are not added again, so a new run does not update old rows. When rows are missing from the file, the run raises `MissingDataError`. `--accept-gap` goes on.
+Each query has its own checkpoint, `wikidata_entities.<query>_checkpoint.json`. A run that stopped goes on from the last saved page. Without `--refresh`, a query that is complete fetches nothing, and a warning names its checkpoint. To harvest it again, delete that checkpoint. Rows that are in the file are not added again, so a new run does not update old rows. When rows are missing from the file, the run raises `MissingDataError`. `--accept-gap` goes on.
 
 A file with the name `wikidata_entities_checkpoint.json` is the one checkpoint of an older version. The harvest renames it to `wikidata_entities_checkpoint.json.old` (`.old.1` and so on when that name is in use), with a warning, and does not use it. The `wikidata_sparql.py` script of `metadatarr` up to 0.11.0a1 wrote a file with the same name. When you still run that script on the same folder, give it the renamed file back before its next run. The same applies after a downgrade to 0.1.2a1 or older: without its file name back, that harvest starts from zero.
 
@@ -38,9 +38,7 @@ When the harvest in the renamed file stopped, each query without a checkpoint ge
 
 `wikidata_entities_manifest.json` says whether the dataset is `complete` or `partial`, and gives the state of each query. It is `complete` only when each query reached its end. A query that did not run is `not started`, so a harvest with `--query` leaves a new dataset `partial`. `publish` pushes a partial dataset with a warning, and `--require-complete` refuses it.
 
-`--refresh` collects again and replaces the dataset when the refresh is complete. With `--query`, it waits for that query and for the queries that the dataset has. After `--refresh --query NAME`, the manifest lists that query and the queries that have a checkpoint. When that is one query, it says `complete` until the next run, which lists all queries. This is so also after a finished harvest of an older version, whose one file is renamed.
-
-`--refresh` collects all again and replaces the dataset. When rows of the old file are not in the new one, the old file stays as `wikidata_entities.jsonl.kept-1`, or the next free number, with a warning. A row can be missing because the data changed while the query read it page by page.
+`--refresh` collects again and replaces the dataset when the refresh is complete. With `--query`, it waits for that query and for the queries that the dataset has. After `--refresh --query NAME`, the manifest lists that query and the queries that have a checkpoint. When that is one query, it says `complete` until the next run, which lists all queries. This is so also after a finished harvest of an older version, whose one file is renamed. When rows of the old file are not in the new one, the old file stays as `wikidata_entities.jsonl.kept-1`, or the next free number, with a warning. A row can be missing because the data changed while the query read it page by page.
 
 ## Errors
 
