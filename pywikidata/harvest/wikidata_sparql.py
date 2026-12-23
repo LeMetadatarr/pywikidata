@@ -1901,12 +1901,13 @@ class WikidataEntitiesSource(PaginatedJSONSource):
                 if not (folder / f"{name}_checkpoint.json").exists():
                     save_checkpoint(name, {"dataset": self.dataset_name,
                                            "cursor": self.initial_cursor()}, folder)
-        # a free name in both folders: a refresh moves its files over the main ones
-        target, number = f"{old.name}.old", 0
-        while (main / target).exists() or (main / refresh / target).exists():
+        # into the main folder: harvestkit can remove the refresh folder, and a
+        # refresh moves its files over the main ones
+        target, number = main / f"{old.name}.old", 0
+        while target.exists():
             number += 1
-            target = f"{old.name}.old.{number}"
-        old.rename(folder / target)
+            target = main / f"{old.name}.old.{number}"
+        old.rename(target)
         LOG.warning("%s is from an older version and is not used: it is now %s. Every "
                     "query has its own checkpoint, and rows that are there are not "
                     "added twice.", old, target)
