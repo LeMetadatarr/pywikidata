@@ -178,3 +178,21 @@ def test_an_old_checkpoint_of_the_refresh_folder_does_not_replace_the_first(tmp_
     assert states(tmp_path) == ("complete", dict.fromkeys(NAMES))
     kept = [json.loads(p.read_text()) for p in sorted(tmp_path.glob(f"{OLD}.old*"))]
     assert kept == [FINISHED_OLD, STOPPED_OLD]
+
+
+@pytest.mark.parametrize("key", ["lost", "failed"])
+def test_an_old_harvest_that_lost_pages_stays_partial(tmp_path, answers, key):
+    one_checkpoint_folder(tmp_path, {**FINISHED_OLD, key: [3]})
+    old = (tmp_path / f"{DATASET}.jsonl").read_bytes()
+    harvest(tmp_path, "--refresh", "--query", "films")
+    assert (tmp_path / f"{DATASET}.jsonl").read_bytes() == old
+    assert why_partial(DATASET, tmp_path)
+    assert read_manifest(DATASET, tmp_path).get("state") != "complete"
+
+
+@pytest.mark.parametrize("text", ["[]", "null", "{broken"])
+def test_an_old_file_that_is_not_a_checkpoint_does_not_stop_the_run(tmp_path, answers, text):
+    (tmp_path / OLD).write_text(text)
+    harvest(tmp_path)
+    assert states(tmp_path) == ("complete", dict.fromkeys(NAMES))
+    assert (tmp_path / f"{OLD}.old").read_text() == text
